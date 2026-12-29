@@ -3,22 +3,38 @@
 See what AI agents receive for a page: an Agent Specs workspace view requests a content item's front-end URL with Accept: text/markdown via a Management API proxy. See [README.md](../README.md) for the feature overview and
 [CONTRIBUTING.md](../CONTRIBUTING.md) for the full branching strategy.
 
-## Cross-Branch Workflow (v1 → v2) — Check This Every Time
+## Merge Forward to v2 — Check This Every Time
 
-Once a `develop/v2` line exists: **whenever you commit and push a change to `develop/v1`, before considering the
-task complete, stop and decide whether it also belongs on `develop/v2`.** The default answer is yes — nearly
-everything is shared code, docs, workflows and tests. Skip only for something genuinely Umbraco-17-only.
-Concretely: `cd` into the `develop/v2` worktree, `git merge develop/v1` (never cherry-pick), rebuild if the merge
-touched `Client/src/**` (`npm run generate-client && npm run build` against a running v2 DemoSite), push
-`develop/v2`, wait for CI, then fast-forward `release/v2` only when actually cutting a v2 release.
+There are two lines, each in its own git worktree:
 
-Always push `develop/v1` before `develop/v2`, and validate any edited workflow YAML with a parser before pushing —
-a malformed `.github/workflows/*.yml` is rejected outright and silently skips CI on every branch it reaches.
+| Branch | Umbraco | Worktree |
+|---|---|---|
+| `develop/v1` | 17 (.NET 10) | this clone - all development happens here |
+| `develop/v2` | 19 (.NET 11) | `../Crumpled.AgentSpecs-v2` |
+
+**A change is not finished until it is on both.** Whenever anything lands on `develop/v1` (your own push or a merged
+pull request), merge it into `develop/v2` before considering the task complete. The default is that everything carries
+forward - code, docs, workflows and tests; skip it only for something genuinely specific to Umbraco 17, and say so to
+the user. If you cannot merge yet (for example the pull request is still open), tell the user v2 is outstanding.
+
+In the v2 worktree:
+
+1. `git pull`, then `git fetch origin` and `git merge origin/develop/v1` (never cherry-pick; the local `develop/v1`
+   may be out of date).
+2. Check `git diff origin/develop/v1 HEAD --stat`. Only the version files listed below should differ. A missing
+   setting or package in them breaks the build, and `merge=ours` does not protect a file that only `develop/v1` has
+   changed.
+3. Build, test and `dotnet format --verify-no-changes`. If `Client/src/**` changed, rebuild the client, regenerating
+   it first against the v2 DemoSite if the API changed.
+4. Push, and wait for CI on both lines. The Setup job's *Semantic Release* log must show `2.x` on v2 and `1.x` on v1.
+
+Push `develop/v1` first. Fast-forward a `release/vN` branch only when actually cutting that release. Validate any
+edited workflow YAML with a parser before pushing - a malformed `.github/workflows/*.yml` is rejected outright and
+silently skips CI on every branch it reaches.
 
 Commit messages drive the version. **Never start a line of a commit body with the words `BREAKING CHANGE`** unless
-the change is genuinely breaking — the parser treats any such line (colon or not) as a breaking note, which forces a
-major release on that branch and can only be undone by rewording and force-pushing. After the first `develop/v2`
-push, check each CI run's *Semantic Release* log: v2 must compute `2.0.0-alpha.N` and v1 must stay `1.x`.
+the change is genuinely breaking: the parser treats any such line (colon or not) as a breaking note, which forces a
+major release on that branch and can only be undone by rewording and force-pushing.
 
 ## Repo shape
 
@@ -26,7 +42,7 @@ push, check each CI run's *Semantic Release* log: v2 must compute `2.0.0-alpha.N
 src/
   Crumpled.AgentSpecs/            - the whole package: Management API, Composers, and (if generated
                                           with a backoffice UI) the embedded Client/ (Lit/TS)
-  Crumpled.AgentSpecs.DemoSite/   - minimal Umbraco 17 site, CI-only fixture (no starter kit)
+  Crumpled.AgentSpecs.DemoSite/   - minimal Umbraco site (17 on v1, 19 on v2), CI-only fixture (no starter kit)
 tests/
   Crumpled.AgentSpecs.Tests/
 ```
@@ -36,17 +52,20 @@ hand-rolled Core/Client split) - the Client folder lives inside the same `.cspro
 
 ## Two Umbraco majors, one repo
 
-`develop/v1`/`release/v1` (Umbraco 17) is where all development happens. `develop/v2`/`release/v2`
-(Umbraco 19, once created) only ever receives merges *from* v1 — never branch features directly against v2,
-never cherry-pick. Work on v2 in its own git worktree, not by switching branches in the v1 clone, so
-`node_modules`, `bin`/`obj` and the local SQLite database never mix between majors. Run
-`git config merge.ours.driver true` once per clone/worktree. See CONTRIBUTING.md's "Umbraco 17/19 branch lines"
-section for the full workflow, the checklist for creating `develop/v2`, and which files are marked `merge=ours`
-in `.gitattributes`.
+`develop/v1`/`release/v1` (Umbraco 17, package `1.x`) is where all development happens. `develop/v2`/`release/v2`
+(Umbraco 19, package `2.x`) only ever receives merges *from* v1: never branch features directly against it. Don't
+switch branches in the v1 clone; use the v2 worktree, so `node_modules`, `bin`/`obj` and the local SQLite databases
+never mix between majors. Run `git config merge.ours.driver true` once per clone (its worktrees share it). See
+CONTRIBUTING.md's "Umbraco version branch lines" section for the full workflow.
 
-`.github/workflows/*.yml` are **shared**, not `merge=ours` — change them on `develop/v1` and merge forward, and
-keep anything that touches an Umbraco-version-specific URL working on both majors (e.g. the health check polls
-both `/umbraco/swagger/<name>/swagger.json` and `/umbraco/openapi/<name>.json`).
+The version files are marked `merge=ours` in `.gitattributes` and differ on purpose: `Directory.Packages.props`,
+`Directory.Build.props`, `global.json`, `.releaserc`, `openapi-route.txt` and `Client/package.json` + lockfile.
+`<TargetFramework>` lives in `Directory.Build.props`, not in the project files. A dependency update or new package
+has to be made in these files on each line by hand.
+
+`.github/workflows/*.yml` are **shared**, not `merge=ours`: change them on `develop/v1` and merge forward, and keep
+anything that touches an Umbraco-version-specific URL working on both majors (e.g. the health check polls both
+`/umbraco/swagger/<name>/swagger.json` and `/umbraco/openapi/<name>.json`).
 
 The one genuine code-level difference between majors (Swashbuckle vs native OpenAPI document registration)
 lives in `Composers/OpenApiRegistration.Umbraco17.cs`/`.Umbraco19.cs`, conditionally compiled via
