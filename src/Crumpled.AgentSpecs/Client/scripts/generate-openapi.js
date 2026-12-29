@@ -8,7 +8,7 @@ import { createClient, defaultPlugins } from '@hey-api/openapi-ts';
 console.log(chalk.green("Generating OpenAPI client..."));
 
 // The API name (the lowercase Constants.ApiName) is the only required argument. The discovery route differs
-// between Umbraco 17 (swagger/{name}/swagger.json) and Umbraco 18 (openapi/{name}.json), so it lives in the
+// between Umbraco 17 (swagger/{name}/swagger.json) and Umbraco 19 (openapi/{name}.json), so it lives in the
 // repo-root openapi-route.txt, which is merge=ours between develop/v1 and develop/v2. That keeps this script and
 // package.json's generate-client identical on both branch lines.
 const apiName = process.argv[2];

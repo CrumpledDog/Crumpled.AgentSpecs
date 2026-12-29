@@ -5,9 +5,15 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Must match the https applicationUrl in the DemoSite's Properties/launchSettings.json
+  DEMO_SITE_URL: "https://localhost:44336"
   PATH_TO_TESTSITE: "src/Crumpled.AgentSpecs.DemoSite"
   PATH_TO_CLIENT: "src/Crumpled.AgentSpecs/Client"
-  DOTNET_VERSION: '10'
+  # Both SDKs so these shared workflows work on the Umbraco 17 (net10.0) and Umbraco 19 (net11.0) lines;
+  # global.json (merge=ours) decides which one actually builds.
+  DOTNET_VERSION: |
+    10.0.x
+    11.0.x
   PACKABLE_PROJECTS: "src/Crumpled.AgentSpecs/Crumpled.AgentSpecs.csproj"
 
 on:
@@ -69,8 +75,9 @@ jobs:
 
       - name: Calculate Branch Slug
         id: calculate-branch
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
-          BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
           echo "Current branch: $BRANCH_NAME"
 
           if [[ "$BRANCH_NAME" == hotfix/* ]] || [[ "$BRANCH_NAME" == feature/* ]]; then
@@ -79,7 +86,7 @@ jobs:
             # Truncate to max 15 chars total to keep NuGet paths short
             # Replace feature->ft and hotfix->hf to save more space
             # Trim trailing hyphen if present after truncation
-            BRANCH_SLUG=$(echo "$BRANCH_NAME" | sed 's/feature\//ft-/g; s/hotfix\//hf-/g; s/\//-/g' | cut -c 1-12 | sed 's/-$//')
+            BRANCH_SLUG=$(echo "$BRANCH_NAME" | sed 's/feature\//ft-/g; s/hotfix\//hf-/g; s/\//-/g' | sed 's/[^A-Za-z0-9-]/-/g' | cut -c 1-12 | sed 's/-$//')
             PRERELEASE_ID="00-${BRANCH_SLUG}"
             echo "Branch slug: $BRANCH_SLUG"
             echo "Prerelease ID: $PRERELEASE_ID"
@@ -91,9 +98,10 @@ jobs:
 
       - name: Update .releaserc for current branch
         if: ${{ steps.calculate-branch.outputs.prerelease_id != '' }}
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          PRERELEASE_ID: ${{ steps.calculate-branch.outputs.prerelease_id }}
         run: |
-          BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
-          PRERELEASE_ID="${{ steps.calculate-branch.outputs.prerelease_id }}"
 
           jq --arg name "$BRANCH_NAME" --arg prerelease "$PRERELEASE_ID" \
             '.branches += [{"name": $name, "prerelease": $prerelease}]' \
@@ -136,6 +144,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: setup
     timeout-minutes: 10
+    outputs:
+      marketplace_readme_changed: ${{ steps.marketplace-readme.outputs.changed }}
     permissions:
       contents: read
     steps:
@@ -173,7 +183,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.PATH_TO_CLIENT }}/src/api
-        key: codegen-${{ github.ref_name }}-${{ hashFiles('src/Crumpled.AgentSpecs/Client/src/**', 'src/Crumpled.AgentSpecs/Client/public/**', 'src/Crumpled.AgentSpecs/Client/scripts/**', 'src/Crumpled.AgentSpecs/Client/package-lock.json') }}
+        key: codegen-${{ github.ref_name }}-${{ hashFiles('src/Crumpled.AgentSpecs/Client/src/**', 'src/Crumpled.AgentSpecs/Client/public/**', 'src/Crumpled.AgentSpecs/Client/scripts/**', 'src/Crumpled.AgentSpecs/Client/package-lock.json', 'src/Crumpled.AgentSpecs/Controllers/**', 'src/Crumpled.AgentSpecs/Models/**', 'src/Crumpled.AgentSpecs/Services/**', 'src/Crumpled.AgentSpecs/Composers/**', 'src/Crumpled.AgentSpecs/Constants.cs', 'Directory.Packages.props', 'Directory.Build.props', 'openapi-route.txt') }}
 
     - name: Update Version Files
       id: update-version
@@ -215,11 +225,11 @@ jobs:
       if: steps.codegen-cache.outputs.cache-hit != 'true' || inputs.force_codegen == true
       shell: bash
       run: |
-        # Polls the package's own OpenAPI document (swagger on Umbraco 17, openapi on 18) rather than the site root - the root route depends
+        # Polls the package's own OpenAPI document (swagger on Umbraco 17, openapi on 19) rather than the site root - the root route depends
         # on Umbraco having routable content, which races with a fresh unattended install and can
         # throw ("No UmbracoRouteValues feature was found") if hit before content is ready.
         for i in {1..30}; do
-          if for u in "https://localhost:44336/umbraco/swagger/crumpledagentspecs/swagger.json" "https://localhost:44336/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
+          if for u in "${{ env.DEMO_SITE_URL }}/umbraco/swagger/crumpledagentspecs/swagger.json" "${{ env.DEMO_SITE_URL }}/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
             echo "Umbraco is responding!"
             exit 0
           fi
@@ -231,7 +241,7 @@ jobs:
     - name: CodeGen
       if: steps.has-client.outputs.present == 'true' && (steps.codegen-cache.outputs.cache-hit != 'true' || inputs.force_codegen == true)
       working-directory: ${{ env.PATH_TO_CLIENT }}
-      run: npm run generate-client
+      run: npm run generate-client -- "${{ env.DEMO_SITE_URL }}"
 
     - name: Stop Project
       if: always() && (steps.codegen-cache.outputs.cache-hit != 'true' || inputs.force_codegen == true)
@@ -263,14 +273,29 @@ jobs:
         done
 
     # Packing regenerates umbraco-marketplace-readme.md from README.md. The Umbraco Marketplace reads that file from
-    # the repository, so a stale committed copy would publish an out-of-date listing.
-    - name: Check the Marketplace readme is up to date
+    # the repository, so a stale committed copy would publish an out-of-date listing. This job stays read-only (it
+    # runs the project's build and tests), so a stale file only raises a warning here and is handed to the
+    # commit-marketplace-readme job below, which commits it on push builds. The comparison is of the generated file with
+    # the committed one, not of which source files changed, because the file also depends on the project's URL metadata.
+    - name: Check the Marketplace readme
+      id: marketplace-readme
       run: |
         if [ -n "$(git status --porcelain -- umbraco-marketplace-readme.md)" ]; then
-          echo "::error::umbraco-marketplace-readme.md is out of date. Run 'dotnet pack' locally and commit the regenerated file."
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::umbraco-marketplace-readme.md is out of date. Run 'dotnet pack' locally and commit the regenerated file."
           git diff -- umbraco-marketplace-readme.md
-          exit 1
+        else
+          echo "changed=false" >> "$GITHUB_OUTPUT"
         fi
+
+    # Always uploaded (stale or not) so the commit-marketplace-readme job can download it unconditionally and a
+    # download failure is a real failure rather than being mistaken for "nothing to commit".
+    - name: Upload the generated Marketplace readme
+      uses: actions/upload-artifact@v7
+      with:
+        name: marketplace-readme
+        path: umbraco-marketplace-readme.md
+        retention-days: 1
 
     - name: Upload NuGet Packages for Testing
       uses: actions/upload-artifact@v7
@@ -364,6 +389,20 @@ jobs:
         </configuration>
         EOF
 
+    # NuGet checks the global packages folder before any package source, and the cache above is restored per
+    # branch. A repeated version (for example a re-run, or a prerelease version that has not advanced) would
+    # otherwise restore an older cached copy and test that instead of the artifact built in this run.
+    - name: Clear cached copies of the packages under test
+      shell: bash
+      run: |
+        for pkg in nuget-packages-flat/*.nupkg; do
+          nuspec=$(unzip -p "$pkg" '*.nuspec')
+          id=$(echo "$nuspec" | sed -n 's:.*<id>\(.*\)</id>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          version=$(echo "$nuspec" | sed -n 's:.*<version>\(.*\)</version>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          echo "Clearing cached $id $version"
+          rm -rf "$HOME/.nuget/packages/$id/$version"
+        done
+
     - name: Replace ProjectReference with PackageReference
       working-directory: ${{ env.PATH_TO_TESTSITE }}
       shell: bash
@@ -385,7 +424,7 @@ jobs:
         sleep 5
 
         for i in {1..30}; do
-          if for u in "https://localhost:44336/umbraco/swagger/crumpledagentspecs/swagger.json" "https://localhost:44336/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
+          if for u in "${{ env.DEMO_SITE_URL }}/umbraco/swagger/crumpledagentspecs/swagger.json" "${{ env.DEMO_SITE_URL }}/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
             exit 0
           fi
           sleep 2
@@ -406,6 +445,46 @@ jobs:
           app-errors.log
           ${{ env.PATH_TO_TESTSITE }}/umbraco/Logs/
         retention-days: 3
+
+  # Kept apart from the build job so the write-capable token never reaches the project's build or test code: this job
+  # only checks out the repository, copies one generated file from the build job's artifact, and pushes it.
+  commit-marketplace-readme:
+    name: Commit the regenerated Marketplace readme
+    runs-on: ubuntu-latest
+    needs: build
+    if: ${{ github.event_name == 'push' && needs.build.outputs.marketplace_readme_changed == 'true' }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Check out the commit the artifact was generated from, not the branch tip. If the branch has moved on, the push
+      # below is rejected (non-fast-forward) instead of overwriting newer content with an older readme.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download the generated Marketplace readme
+        uses: actions/download-artifact@v8
+        with:
+          name: marketplace-readme
+          path: ${{ runner.temp }}/marketplace-readme
+
+      - name: Commit and push
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          cp "$RUNNER_TEMP_DIR/marketplace-readme/umbraco-marketplace-readme.md" umbraco-marketplace-readme.md
+          if [ -z "$(git status --porcelain -- umbraco-marketplace-readme.md)" ]; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add umbraco-marketplace-readme.md
+          git commit -m "chore: regenerate umbraco-marketplace-readme.md [skip ci]"
+          # The push uses GITHUB_TOKEN, so it does not trigger another run. If it is rejected (the branch moved on),
+          # fail loudly rather than leave a stale listing: the newer push's own build will handle it.
+          git push origin "HEAD:refs/heads/$BRANCH_NAME"
 
   security:
     name: Security Scan

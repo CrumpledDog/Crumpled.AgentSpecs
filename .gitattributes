@@ -7,8 +7,10 @@
 
 # Force batch scripts to always use CRLF line endings so that if a repo is accessed
 # in Windows via a file share from Linux, the scripts will work.
-*.{cmd,[cC][mM][dD]} text eol=crlf
-*.{bat,[bB][aA][tT]} text eol=crlf
+*.cmd text eol=crlf
+*.[cC][mM][dD] text eol=crlf
+*.bat text eol=crlf
+*.[bB][aA][tT] text eol=crlf
 
 # Force bash scripts to always use LF line endings so that if a repo is accessed
 # in Unix via a file share from Windows, the scripts will work.
@@ -29,11 +31,12 @@
 *.yaml text eol=lf
 
 # These files are intended to always differ between the develop/v1 (Umbraco 17) and
-# develop/v2 (Umbraco 18) branch pairs once v2 exists - never merge their content,
+# develop/v2 (Umbraco 19) branch pairs - never merge their content,
 # always keep the local branch's version. Requires `git config merge.ours.driver true`
-# once per clone/worktree (see CONTRIBUTING.md).
+# once per clone (see CONTRIBUTING.md).
 /Directory.Packages.props merge=ours
 /Directory.Build.props merge=ours
+/global.json merge=ours
 /openapi-route.txt merge=ours
 /.releaserc merge=ours
 /src/Crumpled.AgentSpecs/Client/package.json merge=ours
