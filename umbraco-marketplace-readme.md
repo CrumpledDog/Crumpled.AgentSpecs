@@ -14,8 +14,21 @@ serves to agents.
 
 ## Installation
 
+Each supported Umbraco major has its own package version line, so pick the one that matches your site:
+
+| Package version | Umbraco CMS | .NET | Branch |
+|---|---|---|---|
+| `1.x` | 17 | 10 | `release/v1` |
+| `2.x` | 19 | 11 | `release/v2` |
+
+Umbraco 18 is not supported.
+
 ```bash
-dotnet add package Crumpled.AgentSpecs
+# Umbraco 17
+dotnet add package Crumpled.AgentSpecs --version "1.*"
+
+# Umbraco 19
+dotnet add package Crumpled.AgentSpecs --version "2.*"
 ```
 
 No configuration is required. Optional settings:
@@ -146,17 +159,6 @@ Cloudflare does. It exists for testing only and is not part of the package.
 
 The **JSON-LD** tab appears when the response ends with a fenced `json` block, which is the format Cloudflare
 uses. If your middleware doesn't append one, you'll still get the Preview and Markdown tabs.
-
-Each Umbraco major has its own package version line, so pick the one that matches your site:
-
-| Package version | Umbraco CMS | Branch |
-|---|---|---|
-| `1.x` | 17 | `release/v1` |
-
-```bash
-# Umbraco 17
-dotnet add package Crumpled.AgentSpecs --version "1.*"
-```
 
 ## Contributing
 
