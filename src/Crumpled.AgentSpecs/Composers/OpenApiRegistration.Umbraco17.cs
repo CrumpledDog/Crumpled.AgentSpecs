@@ -13,8 +13,8 @@ using Umbraco.Extensions;
 
 namespace Crumpled.AgentSpecs.Composers
 {
-    // Umbraco 17 (Swashbuckle) OpenAPI document registration. See OpenApiRegistration.Umbraco18.cs for the
-    // Umbraco 18 (native OpenApi) equivalent - the .csproj conditionally compiles only one of the two based
+    // Umbraco 17 (Swashbuckle) OpenAPI document registration. See OpenApiRegistration.Umbraco19.cs for the
+    // Umbraco 19 (native OpenApi) equivalent - the .csproj conditionally compiles only one of the two based
     // on $(UmbracoTargetMajor) from the repo-root Directory.Build.props.
     public class CrumpledAgentSpecsOpenApiComposer : IComposer
     {
@@ -41,7 +41,7 @@ namespace Crumpled.AgentSpecs.Composers
 
         // Reuses Umbraco's own OperationIdHandler naming (no Handle override), scoped to this package's
         // [MapToApi] controllers, so Umbraco 17 emits the same operationIds - and therefore the same generated
-        // SDK names - as Umbraco 18. This keeps Client/src call sites identical across the v1/v2 lines.
+        // SDK names - as Umbraco 19. This keeps Client/src call sites identical across the v1/v2 lines.
         public class CustomOperationHandler : OperationIdHandler
         {
             public CustomOperationHandler(IOptions<ApiVersioningOptions> apiVersioningOptions) : base(apiVersioningOptions)

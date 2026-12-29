@@ -5,7 +5,7 @@
 
   <!--
     These files are intended to always diverge between the develop/v1 (Umbraco 17) and develop/v2
-    (Umbraco 18) branch lines once v2 exists - see /.gitattributes and CONTRIBUTING.md.
+    (Umbraco 19) branch lines once v2 exists - see /.gitattributes and CONTRIBUTING.md.
 
     The Umbraco.Cms.* pins below are bounded ranges, not bare versions - a bare version (e.g. "17.7.0")
     is a floating NuGet *minimum*, not an exact pin, so it can still resolve upward into the next major

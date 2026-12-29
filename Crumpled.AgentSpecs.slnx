@@ -4,7 +4,7 @@
     <File Path=".github/workflows/ci.yml" />
     <File Path="README.md" />
   </Folder>
-  <Project Path="src\Crumpled.AgentSpecs\Crumpled.AgentSpecs.csproj" />
-  <Project Path="src\Crumpled.AgentSpecs.DemoSite\Crumpled.AgentSpecs.DemoSite.csproj" />
-  <Project Path="tests\Crumpled.AgentSpecs.Tests\Crumpled.AgentSpecs.Tests.csproj" />
+  <Project Path="src/Crumpled.AgentSpecs/Crumpled.AgentSpecs.csproj" />
+  <Project Path="src/Crumpled.AgentSpecs.DemoSite/Crumpled.AgentSpecs.DemoSite.csproj" />
+  <Project Path="tests/Crumpled.AgentSpecs.Tests/Crumpled.AgentSpecs.Tests.csproj" />
 </Solution>

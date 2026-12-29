@@ -845,7 +845,7 @@ export class CrumpledAgentSpecsWorkspaceViewElement extends UmbLitElement {
         word-break: break-all;
       }
 
-      /* Same theming as the hosting kit's Redis key viewer: map json-viewer's colours to UUI tokens. */
+      /* Map json-viewer's colours to UUI tokens so it follows the backoffice theme. */
       json-viewer.decoded {
         display: block;
         margin-top: var(--uui-size-space-3);
