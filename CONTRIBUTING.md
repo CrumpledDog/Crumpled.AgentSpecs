@@ -60,13 +60,13 @@ git push -u origin feature/v1/my-new-feature
 # Create a pull request to develop/v1
 ```
 
-### Umbraco 17/18 branch lines (v1/v2) and git worktrees
+### Umbraco 17/19 branch lines (v1/v2) and git worktrees
 
-This repo supports two Umbraco CMS majors from parallel branch lines (the second is created once Umbraco 18
+This repo supports two Umbraco CMS majors from parallel branch lines (the second is created once Umbraco 19
 support is needed - see the checklist below):
 
 - `develop/v1` / `release/v1` — targets Umbraco CMS 17. **All feature and bugfix development happens here.**
-- `develop/v2` / `release/v2` — targets Umbraco CMS 18, created when Umbraco 18 support is needed. This line
+- `develop/v2` / `release/v2` — targets Umbraco CMS 19, created when Umbraco 19 support is needed. This line
   is merge-only — never branch a feature or hotfix directly off it; changes only arrive there via
   `git merge develop/v1` (never `git cherry-pick`, so the same change doesn't get re-flagged as a conflict on
   every later merge).
@@ -75,23 +75,23 @@ support is needed - see the checklist below):
 
 1. **Worktree first.** `git worktree add ../<repo>-v2 -b develop/v2 develop/v1`, then do all of the below inside
    it, and run `git config merge.ours.driver true`.
-2. **`Directory.Build.props`** — set `<UmbracoTargetMajor>18</UmbracoTargetMajor>`.
-3. **`Directory.Packages.props`** — re-pin every `Umbraco.Cms.*` to a bounded range for the latest stable 18.x
-   (`[18.x.y,19.0.0)`). Check the release notes for client-side breaking changes before choosing the minimum.
-4. **`Client/package.json` and `openapi-route.txt`** — set `@umbraco-cms/backoffice` to the matching 18.x and change the
+2. **`Directory.Build.props` and `global.json`** — set `<UmbracoTargetMajor>19</UmbracoTargetMajor>` and `<TargetFramework>net11.0</TargetFramework>` (Umbraco 19 targets .NET 11), and bump `global.json` `sdk.version` to `11.0.100`. The shared workflows already install both the .NET 10 and 11 SDKs.
+3. **`Directory.Packages.props`** — re-pin every `Umbraco.Cms.*` to a bounded range for the latest stable 19.x
+   (`[19.x.y,20.0.0)`) and bump `Microsoft.AspNetCore.OpenApi` to the matching 11.0.x. Check the release notes for client-side breaking changes before choosing the minimum.
+4. **`Client/package.json` and `openapi-route.txt`** — set `@umbraco-cms/backoffice` to the matching 19.x and change the
    repo-root `openapi-route.txt` to `openapi/{name}.json` (the `generate-client` script is unchanged - it only passes the API
    name). Run `npm install` to regenerate the lockfile
-   (backoffice 17.7.0+ and 18 require `@hey-api/openapi-ts` `>=0.99.0`; keep it at `^0.99.0` or newer, and never use `--legacy-peer-deps` to get around an `ERESOLVE`).
+   (backoffice 17.7.0+ and 19 require `@hey-api/openapi-ts` `>=0.99.0`; keep it at `^0.99.0` or newer, and never use `--legacy-peer-deps` to get around an `ERESOLVE`).
 5. **`.releaserc`** — branches `release/v2`, `{ "name": "beta/v2", "prerelease": "beta" }`,
    `{ "name": "develop/v2", "prerelease": "alpha" }`; keep `tagFormat` as `v${version}`.
-6. **OpenAPI registration** — if the package predates `Composers/OpenApiRegistration.Umbraco17.cs`/`.Umbraco18.cs`,
+6. **OpenAPI registration** — if the package predates `Composers/OpenApiRegistration.Umbraco17.cs`/`.Umbraco19.cs`,
    add that split on `develop/v1` first and merge it forward, so the two branches stay textually identical.
 7. **Build, test, regenerate.** `dotnet build`/`dotnet test`/`dotnet format --verify-no-changes`, run the DemoSite
-   on Umbraco 18, `npm run generate-client && npm run build`. The Umbraco 17 composer reuses Umbraco's own
+   on Umbraco 19, `npm run generate-client && npm run build`. The Umbraco 17 composer reuses Umbraco's own
    `OperationIdHandler` naming (scoped via `[MapToApi]`), so both majors emit identical operationIds and the generated
    SDK names match - `Client/src/**` call sites should compile unchanged. If one doesn't, fix the call site (never
    edit `src/api/*.gen.ts`). This relies on the Umbraco 17.7.0 minimum.
-8. **Commit with a `BREAKING CHANGE:` footer** (e.g. `feat!: target Umbraco 18`) so semantic-release starts the
+8. **Commit with a `BREAKING CHANGE:` footer** (e.g. `feat!: target Umbraco 19`) so semantic-release starts the
    line at `2.0.0` instead of continuing `1.x`. This only works if `.releaserc` has the
    `{ "breaking": true, "release": "major" }` rule and the `BREAKING CHANGE` `parserOpts.noteKeywords` (the template
    ships both; older packages may not - check yours, or a `feat!` commit will quietly produce only a minor bump).
@@ -144,7 +144,7 @@ cd src/Crumpled.AgentSpecs/Client && npm ci
 Generated output (`Client/src/api/**` and the built bundle under `src/Crumpled.AgentSpecs/wwwroot/`) is
 gitignored, so **each worktree builds its own**: start the DemoSite (`dotnet run` in
 `src/Crumpled.AgentSpecs.DemoSite`), then run `npm run generate-client && npm run build` in the Client folder.
-The v1 and v2 copies differ in their OpenAPI discovery route (Umbraco 17 vs 18), so regenerate in each worktree
+The v1 and v2 copies differ in their OpenAPI discovery route (Umbraco 17 vs 19), so regenerate in each worktree
 rather than copying generated files between them. The generated SDK names themselves are the same on both lines.
 
 Day to day:
@@ -162,20 +162,21 @@ Things to know:
   interfere with each other. Open each folder in its own editor window.
 - Both DemoSites use the same dev port (`https://localhost:44336`), so run one at a time (or start the second with
   `--urls`).
-- The `merge=ours` files (`Directory.*.props`, `.releaserc`, `Client/package.json` + lockfile) keep each branch's own
+- The `merge=ours` files (`Directory.*.props`, `global.json`, `.releaserc`, `Client/package.json` + lockfile) keep each branch's own
   version during a merge. If you change one of them deliberately (for example a new `.releaserc` rule), apply the
   change on **both** branches by hand - the merge will not carry it across.
+- Only stable releases of the Umbraco LTS line are marked "Latest" on GitHub (`LTS_RELEASE_BRANCH` in `release.yml`).
 
 A handful of files are intended to always diverge between the two branch lines (see `/.gitattributes`
 `merge=ours` entries): `Directory.Packages.props` (the `Umbraco.Cms.*` package version pins),
-`Directory.Build.props` (`<UmbracoTargetMajor>`), `.releaserc` (each branch line's own semantic-release
+`Directory.Build.props` (`<UmbracoTargetMajor>` and `<TargetFramework>`), `global.json` (the .NET SDK), `.releaserc` (each branch line's own semantic-release
 config), `openapi-route.txt` (the OpenAPI discovery route - Umbraco 17 exposes it at
-`/umbraco/swagger/<name>/swagger.json`, Umbraco 18 at `/umbraco/openapi/<name>.json`; `generate-openapi.js` reads it), and
+`/umbraco/swagger/<name>/swagger.json`, Umbraco 19 at `/umbraco/openapi/<name>.json`; `generate-openapi.js` reads it), and
 `Client/package.json`/`package-lock.json` (the `@umbraco-cms/backoffice` version pin). Run
 `git config merge.ours.driver true` once per clone/worktree for this to take effect. The one genuine
 code-level difference between the two majors -
-OpenAPI document registration (Umbraco 17 uses Swashbuckle, Umbraco 18 uses ASP.NET Core's native OpenAPI) -
-is isolated into `Composers/OpenApiRegistration.Umbraco17.cs`/`.Umbraco18.cs`, both present in the source
+OpenAPI document registration (Umbraco 17 uses Swashbuckle, Umbraco 19 uses ASP.NET Core's native OpenAPI) -
+is isolated into `Composers/OpenApiRegistration.Umbraco17.cs`/`.Umbraco19.cs`, both present in the source
 tree on both branches but conditionally excluded from compilation via `$(UmbracoTargetMajor)` in the
 `.csproj`. If a merge from `develop/v1` into `develop/v2` hits a genuine breaking-API conflict elsewhere
 (not just a version-range bump), resolve it file-by-file rather than introducing more conditional
