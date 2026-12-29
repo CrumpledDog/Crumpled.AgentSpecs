@@ -5,10 +5,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Must match the https applicationUrl in the DemoSite's Properties/launchSettings.json
+  DEMO_SITE_URL: "https://localhost:44336"
   PATH_TO_TESTSITE: "src/Crumpled.AgentSpecs.DemoSite"
   PATH_TO_CLIENT: "src/Crumpled.AgentSpecs/Client"
-  DOTNET_VERSION: '10'
+  # Both SDKs so these shared workflows work on the Umbraco 17 (net10.0) and Umbraco 19 (net11.0) lines;
+  # global.json (merge=ours) decides which one actually builds.
+  DOTNET_VERSION: |
+    10.0.x
+    11.0.x
   PACKABLE_PROJECTS: "src/Crumpled.AgentSpecs/Crumpled.AgentSpecs.csproj"
+  # The line for the current Umbraco LTS: only its stable releases are marked "Latest" on GitHub, whatever the
+  # version numbers of the other lines. Change it when the next LTS line takes over.
+  LTS_RELEASE_BRANCH: "release/v1"
 
 on:
   workflow_dispatch:
@@ -49,11 +58,12 @@ jobs:
 
       - name: Calculate Branch Slug
         id: calculate-branch
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
-          BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
 
           if [[ "$BRANCH_NAME" == hotfix/* ]] || [[ "$BRANCH_NAME" == feature/* ]]; then
-            BRANCH_SLUG=$(echo "$BRANCH_NAME" | sed 's/feature\//ft-/g; s/hotfix\//hf-/g; s/\//-/g' | cut -c 1-12 | sed 's/-$//')
+            BRANCH_SLUG=$(echo "$BRANCH_NAME" | sed 's/feature\//ft-/g; s/hotfix\//hf-/g; s/\//-/g' | sed 's/[^A-Za-z0-9-]/-/g' | cut -c 1-12 | sed 's/-$//')
             PRERELEASE_ID="00-${BRANCH_SLUG}"
             echo "prerelease_id=$PRERELEASE_ID" >> $GITHUB_OUTPUT
           else
@@ -62,9 +72,10 @@ jobs:
 
       - name: Update .releaserc for current branch
         if: ${{ steps.calculate-branch.outputs.prerelease_id != '' }}
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          PRERELEASE_ID: ${{ steps.calculate-branch.outputs.prerelease_id }}
         run: |
-          BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
-          PRERELEASE_ID="${{ steps.calculate-branch.outputs.prerelease_id }}"
           jq --arg name "$BRANCH_NAME" --arg prerelease "$PRERELEASE_ID" \
             '.branches += [{"name": $name, "prerelease": $prerelease}]' \
             .releaserc > .releaserc.tmp && mv .releaserc.tmp .releaserc
@@ -96,8 +107,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      MYGET_API_KEY: ${{ secrets.MYGET_API_KEY }}
     steps:
     - uses: actions/checkout@v5
       with:
@@ -164,11 +173,11 @@ jobs:
     - name: Health Check
       shell: bash
       run: |
-        # Polls the package's own OpenAPI document (swagger on Umbraco 17, openapi on 18) rather than the site root - the root route depends
+        # Polls the package's own OpenAPI document (swagger on Umbraco 17, openapi on 19) rather than the site root - the root route depends
         # on Umbraco having routable content, which races with a fresh unattended install and can
         # throw ("No UmbracoRouteValues feature was found") if hit before content is ready.
         for i in {1..30}; do
-          if for u in "https://localhost:44336/umbraco/swagger/crumpledagentspecs/swagger.json" "https://localhost:44336/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
+          if for u in "${{ env.DEMO_SITE_URL }}/umbraco/swagger/crumpledagentspecs/swagger.json" "${{ env.DEMO_SITE_URL }}/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
             exit 0
           fi
           sleep 2
@@ -178,7 +187,7 @@ jobs:
     - name: CodeGen
       if: steps.has-client.outputs.present == 'true'
       working-directory: ${{ env.PATH_TO_CLIENT }}
-      run: npm run generate-client
+      run: npm run generate-client -- "${{ env.DEMO_SITE_URL }}"
 
     - name: Stop Project
       if: always()
@@ -284,6 +293,20 @@ jobs:
         </configuration>
         EOF
 
+    # NuGet checks the global packages folder before any package source, and the cache above is restored per
+    # branch. A repeated version (for example a re-run, or a prerelease version that has not advanced) would
+    # otherwise restore an older cached copy and test that instead of the artifact built in this run.
+    - name: Clear cached copies of the packages under test
+      shell: bash
+      run: |
+        for pkg in nuget-packages-flat/*.nupkg; do
+          nuspec=$(unzip -p "$pkg" '*.nuspec')
+          id=$(echo "$nuspec" | sed -n 's:.*<id>\(.*\)</id>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          version=$(echo "$nuspec" | sed -n 's:.*<version>\(.*\)</version>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          echo "Clearing cached $id $version"
+          rm -rf "$HOME/.nuget/packages/$id/$version"
+        done
+
     - name: Replace ProjectReference with PackageReference
       working-directory: ${{ env.PATH_TO_TESTSITE }}
       shell: bash
@@ -305,7 +328,7 @@ jobs:
         sleep 5
 
         for i in {1..30}; do
-          if for u in "https://localhost:44336/umbraco/swagger/crumpledagentspecs/swagger.json" "https://localhost:44336/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
+          if for u in "${{ env.DEMO_SITE_URL }}/umbraco/swagger/crumpledagentspecs/swagger.json" "${{ env.DEMO_SITE_URL }}/umbraco/openapi/crumpledagentspecs.json"; do curl -k -s -o /dev/null -w "%{http_code}\n" "$u"; done | grep -q "200"; then
             exit 0
           fi
           sleep 2
@@ -350,6 +373,18 @@ jobs:
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
+    - name: Verify branch has not advanced
+      env:
+        BRANCH_NAME: ${{ github.ref_name }}
+      run: |
+        git fetch origin "$BRANCH_NAME"
+        REMOTE_SHA=$(git rev-parse "origin/$BRANCH_NAME")
+        if [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+          echo "::error::$BRANCH_NAME has advanced ($GITHUB_SHA -> $REMOTE_SHA) since this run started. Refusing to publish: the packages were built from $GITHUB_SHA. Re-run the workflow on the new commit."
+          exit 1
+        fi
+
+
     - name: Download NuGet Packages
       uses: actions/download-artifact@v8
       with:
@@ -368,6 +403,38 @@ jobs:
         export PATH="$HOME/.dotnet/tools:$PATH"
         for pkg in nuget-packages/Crumpled.AgentSpecs*.nupkg; do
           dotnet validate package local "$pkg"
+        done
+
+    # A run that fails after packages were pushed (or a branch that advances during the run) can leave a
+    # version on the feed that was built from a different commit. A retry can compute the same version from a
+    # newer commit, and --skip-duplicate would keep the old packages while semantic-release tags the new commit.
+    # Refuse that: if the version already exists on GitHub Packages it must have been built from this commit.
+    - name: Reject an existing package version built from a different commit
+      if: ${{ needs.setup.outputs.new_release_published == 'true' }}
+      env:
+        GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        for pkg in nuget-packages/*.nupkg; do
+          nuspec=$(unzip -p "$pkg" '*.nuspec')
+          id=$(echo "$nuspec" | sed -n 's:.*<id>\(.*\)</id>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          version=$(echo "$nuspec" | sed -n 's:.*<version>\(.*\)</version>.*:\1:p' | head -1 | tr '[:upper:]' '[:lower:]')
+          # -L: for an existing package the GitHub Packages feed answers 302 (a redirect to blob storage), not 200,
+          # so without it an existing version reports "HTTP 302". curl drops the credentials on the cross-host hop.
+          status=$(curl -sL -o existing.nupkg -w '%{http_code}' -u "USERNAME:$GITHUB_PACKAGES_TOKEN" "https://nuget.pkg.github.com/CrumpledDog/download/$id/$version/$id.$version.nupkg")
+          if [ "$status" = "404" ]; then
+            echo "$id $version is not on GitHub Packages yet"
+          elif [ "$status" = "200" ]; then
+            existing_commit=$(unzip -p existing.nupkg '*.nuspec' | sed -n 's:.*<repository [^>]*commit="\([0-9a-f]*\)".*:\1:p' | head -1)
+            if [ "$existing_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::$id $version is already on GitHub Packages, built from '$existing_commit' rather than $GITHUB_SHA. Refusing to publish and tag a different commit under the same version. Delete that package version (or release a new version) and re-run."
+              exit 1
+            fi
+            echo "$id $version already published from this commit, nothing to reconcile"
+          else
+            echo "::error::Could not check whether $id $version exists on GitHub Packages (HTTP $status)"
+            exit 1
+          fi
+          rm -f existing.nupkg
         done
 
     - name: Add GitHub Packages Source
@@ -420,23 +487,27 @@ jobs:
     - name: Fetch all tags
       run: git fetch --force --tags
 
-    # actions/checkout above pinned HEAD to the branch tip at whatever moment this job started -
-    # by the time this runs, the setup/build/test/publish jobs before it have taken several
-    # minutes, and any commit pushed to the branch in that window makes semantic-release's own
-    # "is the local branch behind the remote" guard correctly (but unhelpfully) refuse to publish.
-    # Re-pointing HEAD at the branch's current remote tip right before the real Semantic Release
-    # step closes that window. Must run before the .releaserc patch below, since reset --hard
-    # would otherwise discard that uncommitted change.
-    - name: Sync local branch with remote tip
+    # Release exactly the commit that was built, tested and published. If the branch has moved on since this
+    # run started, fail rather than letting semantic-release analyse and tag commits that were never built
+    # (a newer feat or breaking commit could also change the computed version).
+    - name: Verify branch has not advanced
+      env:
+        BRANCH_NAME: ${{ github.ref_name }}
       run: |
-        git fetch origin "${{ github.ref_name }}"
-        git reset --hard "origin/${{ github.ref_name }}"
+        git fetch origin "$BRANCH_NAME"
+        REMOTE_SHA=$(git rev-parse "origin/$BRANCH_NAME")
+        if [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+          echo "::error::$BRANCH_NAME has advanced ($GITHUB_SHA -> $REMOTE_SHA) since this run started. Refusing to publish: the packages were built from $GITHUB_SHA. Re-run the workflow on the new commit."
+          exit 1
+        fi
+
 
     - name: Update .releaserc for current branch
       if: ${{ needs.setup.outputs.prerelease_id != '' }}
+      env:
+        BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+        PRERELEASE_ID: ${{ needs.setup.outputs.prerelease_id }}
       run: |
-        BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
-        PRERELEASE_ID="${{ needs.setup.outputs.prerelease_id }}"
         jq --arg name "$BRANCH_NAME" --arg prerelease "$PRERELEASE_ID" \
           '.branches += [{"name": $name, "prerelease": $prerelease}]' \
           .releaserc > .releaserc.tmp && mv .releaserc.tmp .releaserc
@@ -459,8 +530,10 @@ jobs:
     # simpler, and it's the same changelog semantic-release already computed for this version.
     - name: Generate Release Notes Body
       if: ${{ steps.semantic.outputs.new_release_published == 'true' && github.event.inputs.create_github_release != 'false' }}
+      env:
+        BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+        RELEASE_NOTES: ${{ steps.semantic.outputs.new_release_notes }}
       run: |
-        BRANCH_NAME="${{ github.head_ref || github.ref_name }}"
 
         if [[ "$BRANCH_NAME" == hotfix/* ]] || [[ "$BRANCH_NAME" == feature/* ]]; then
           echo "## ⚠️ Test Release from \`$BRANCH_NAME\`" > release_body.md
@@ -506,7 +579,7 @@ jobs:
         EOF
         fi
 
-        printf '\n%s\n' "${{ steps.semantic.outputs.new_release_notes }}" | sed '/^#\+ \[/d' >> release_body.md
+        printf '\n%s\n' "$RELEASE_NOTES" | sed '/^#\+ \[/d' >> release_body.md
 
     - name: Update GitHub Release with Custom Notes
       if: ${{ steps.semantic.outputs.new_release_published == 'true' && github.event.inputs.create_github_release != 'false' }}
@@ -516,6 +589,7 @@ jobs:
         name: v${{ needs.setup.outputs.semver }}
         body_path: release_body.md
         prerelease: ${{ contains(needs.setup.outputs.semver, '-') }}
+        make_latest: ${{ github.ref_name == env.LTS_RELEASE_BRANCH && !contains(needs.setup.outputs.semver, '-') }}
 
     - name: Make merge script executable
       if: ${{ startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/beta/') }}
