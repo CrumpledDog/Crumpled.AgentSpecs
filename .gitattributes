@@ -31,9 +31,9 @@
 *.yaml text eol=lf
 
 # These files are intended to always differ between the develop/v1 (Umbraco 17) and
-# develop/v2 (Umbraco 19) branch pairs once v2 exists - never merge their content,
+# develop/v2 (Umbraco 19) branch pairs - never merge their content,
 # always keep the local branch's version. Requires `git config merge.ours.driver true`
-# once per clone/worktree (see CONTRIBUTING.md).
+# once per clone (see CONTRIBUTING.md).
 /Directory.Packages.props merge=ours
 /Directory.Build.props merge=ours
 /global.json merge=ours
