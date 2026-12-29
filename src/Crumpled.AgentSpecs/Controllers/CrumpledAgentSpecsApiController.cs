@@ -37,7 +37,6 @@ namespace Crumpled.AgentSpecs.Controllers
         /// </summary>
         [HttpGet("urls")]
         [ProducesResponseType<AgentSpecsUrlsResponseModel>(StatusCodes.Status200OK)]
-        [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetUrls(Guid documentId, CancellationToken cancellationToken)
         {
@@ -67,7 +66,6 @@ namespace Crumpled.AgentSpecs.Controllers
         [HttpGet("markdown")]
         [ProducesResponseType<AgentSpecsResponseModel>(StatusCodes.Status200OK)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> GetMarkdown(Guid documentId, string url, CancellationToken cancellationToken)
@@ -124,6 +122,8 @@ namespace Crumpled.AgentSpecs.Controllers
                 Status = StatusCodes.Status502BadGateway,
             });
 
+        // Umbraco documents the 401 and 403 responses itself, so the actions must not declare a 403: on newer majors the
+        // duplicate breaks the whole OpenAPI document.
         // The section policy only says the editor can use the Content section. Check they may actually browse
         // this document (this also enforces their start nodes) before it is looked up or its URL is requested.
         private async Task<IActionResult?> AuthorizeDocumentAsync(Guid documentId)
