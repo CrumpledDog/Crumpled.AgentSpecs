@@ -7,20 +7,20 @@
     These files are intended to always diverge between the develop/v1 (Umbraco 17) and develop/v2
     (Umbraco 19) branch lines once v2 exists - see /.gitattributes and CONTRIBUTING.md.
 
-    The Umbraco.Cms.* pins below are bounded ranges, not bare versions - a bare version (e.g. "17.7.0")
+    The Umbraco.Cms.* pins below are bounded ranges, not bare versions - a bare version (e.g. "19.0.0")
     is a floating NuGet *minimum*, not an exact pin, so it can still resolve upward into the next major
     if anything in the dependency graph ends up requiring a higher version. This package only ever
-    targets Umbraco 17 on develop/v1, so capping below 18.0.0 is always correct here - bump the upper
+    targets Umbraco 19 on develop/v2, so capping below 20.0.0 is always correct here - bump the upper
     bound too if this branch line is ever retargeted.
   -->
   <ItemGroup>
-    <PackageVersion Include="Umbraco.Cms" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Api.Common" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Api.Management" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Web.Common" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Web.Website" Version="[17.7.0,18.0.0)" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
+    <PackageVersion Include="Umbraco.Cms" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Api.Common" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Api.Management" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Web.Common" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Web.Website" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Microsoft.ICU.ICU4C.Runtime" Version="72.1.0.3" />
     <PackageVersion Include="ReverseMarkdown" Version="6.3.0" />
   </ItemGroup>

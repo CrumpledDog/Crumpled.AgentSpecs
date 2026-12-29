@@ -1,12 +1,12 @@
 <Project>
   <PropertyGroup>
-    <!-- Set to 19 on the develop/v2 branch line to build against Umbraco CMS 19 instead. See
+    <!-- This is the develop/v2 branch line, so 19 builds against Umbraco CMS 19 (develop/v1 uses 17). See
          src/Crumpled.AgentSpecs/Composers/OpenApiRegistration.Umbraco{17,19}.cs and
          Directory.Packages.props for what this toggles. -->
-    <UmbracoTargetMajor>17</UmbracoTargetMajor>
-    <!-- Umbraco 17 runs on net10.0; Umbraco 19 runs on net11.0. Defined here (merge=ours) rather than in each
+    <UmbracoTargetMajor>19</UmbracoTargetMajor>
+    <!-- Umbraco 19 runs on net11.0; Umbraco 17 runs on net10.0. Defined here (merge=ours) rather than in each
          .csproj so the project files stay identical across the develop/v1 and develop/v2 lines. -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <!-- NU1507: multiple package sources under central package management (fires for anyone with more than one feed).
          NU1902/NU1903: transitive vulnerability advisories we cannot fix from here. -->
     <NoWarn>$(NoWarn);NU1507;NU1902;NU1903</NoWarn>
