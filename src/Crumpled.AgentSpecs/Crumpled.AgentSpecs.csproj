@@ -24,7 +24,11 @@
     <PackageTags>umbraco plugin package umbraco-marketplace markdown agents ai cloudflare json-ld seo</PackageTags>
     <RootNamespace>Crumpled.AgentSpecs</RootNamespace>
     <Authors>Crumpled Dog</Authors>
-    <PackageProjectUrl>https://github.com/CrumpledDog/Crumpled.AgentSpecs</PackageProjectUrl>
+    <!-- The Umbraco Marketplace reads umbraco-marketplace.json and umbraco-marketplace-readme.md relative to this URL;
+         the site redirects both to the raw files in the GitHub repository. -->
+    <PackageProjectUrl>https://www.crumpled-dog.com/products/crumpled-agentspecs/</PackageProjectUrl>
+    <!-- Base for relative README links (see NuGetReadme.targets), which would otherwise default to PackageProjectUrl. -->
+    <RepositoryBlobUrl>https://github.com/CrumpledDog/Crumpled.AgentSpecs/blob/HEAD</RepositoryBlobUrl>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
